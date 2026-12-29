@@ -1,0 +1,28 @@
+﻿喵标 Meowse · 暹罗猫桌面助手
+Meowse · Independent Windows customization
+
+原始创意来自 CatCursor（https://catcursor.space），基于开源项目 PawCursor 二次开发。
+
+本分支基于 miniongk/PawCursor 的历史提交
+5c14d85cc7d69bc18fe29f85533e215babea34f1
+https://github.com/miniongk/PawCursor/tree/5c14d85cc7d69bc18fe29f85533e215babea34f1
+
+猫咪动画
+Bitan Paul (@bitan_builds) · Cat Cursor
+https://www.catcursor.space/
+
+Windows 移植与原始交互
+miniongk · PawCursor
+https://github.com/miniongk/PawCursor
+
+该历史快照的 README 记录了原作者授权以 MIT 发布 Cat Cursor 动画模块。随附的 LICENSE 保留了该快照中 Bitan Paul 和 miniongk 的完整署名及许可。再分发请保留这些声明。此处仅说明本分支实际使用的历史代码，其他产品及另售素材的许可需另行查阅。
+https://github.com/miniongk/PawCursor/blob/5c14d85cc7d69bc18fe29f85533e215babea34f1/README.md
+https://github.com/miniongk/PawCursor/blob/5c14d85cc7d69bc18fe29f85533e215babea34f1/LICENSE
+
+本分支包含独立的喵标应用图标，源码保留上游 cat.ico。本分支增加了暹罗猫花色、指针玩具、可旋转抚摸、哈士奇、按活动吐槽、计划提醒与抓屏特效，并提供可选的本机 Codex 聊天接口。原始音效来自上游 PawCursor 随附的 OpenAI Sound 音效，抚摸音效由这些采样重新编辑。
+
+Microsoft WebView2
+便携版随附 Microsoft.Web.WebView2.Core.dll 和 WebView2Loader.dll。请同时保留 WebView2-LICENSE.txt 和 WebView2-NOTICE.txt。源码包通过构建脚本从指定的 SDK 包中提取它们，构建所得组件遵循各自的许可。
+https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.4402.50
+
+本分支独立维护，与上述作者和产品没有官方合作或背书关系。
