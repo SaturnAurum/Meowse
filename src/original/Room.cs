@@ -324,7 +324,7 @@ partial class DesktopCat
         Cursor.Current=Cursors.Default;
         openRoom.Text="摸摸动物 · 右键或 Esc 返回";
         tray.Text=petHotkey ? "喵标 Meowse · "+petShortcut+" 摸摸动物" : "喵标 Meowse · 右键选择摸摸动物";
-        if(!paused && toy!=0 && !SwitchPointer(toy))ChooseToy(0);
+        ResumeToy();
         if(paused)Hide();
         ready=false;wheel=laserClicks=priorButtons=0;dragging=false;previewPaw=0;demo="";
         timer.Interval=paused?160:15;

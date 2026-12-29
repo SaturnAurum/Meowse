@@ -13,6 +13,8 @@ using System.Collections.Generic;
 
 [assembly: System.Reflection.AssemblyTitle("喵标 Meowse")]
 [assembly: System.Reflection.AssemblyProduct("喵标 Meowse")]
+[assembly: System.Reflection.AssemblyVersion("0.1.1.0")]
+[assembly: System.Reflection.AssemblyFileVersion("0.1.1.0")]
 [assembly: System.Reflection.AssemblyDescription("桌面伙伴 · 原始创意来自 CatCursor，基于开源项目 PawCursor 二次开发")]
 
 partial class DesktopCat : Form
@@ -66,7 +68,10 @@ partial class DesktopCat : Form
     protected override void WndProc(ref Message m)
     {
 #if !INDEPENDENT
-        if (m.Msg == 0x16 && m.WParam != IntPtr.Zero) RestorePointer();
+        if (m.Msg == 0x16 && m.WParam != IntPtr.Zero) {
+            shuttingDown=true;
+            RestorePointer();
+        }
         if (m.Msg==HotKeyMessage && m.WParam.ToInt32()==TalkKey){OpenChat();return;}
         if (PetMessage(ref m)) return;
 #endif
@@ -281,7 +286,7 @@ partial class DesktopCat : Form
             tricksMenu.Enabled=dogMenu.Enabled=!paused;
             if(paused)HideCaption();
             if(paused) RestorePointer();
-            else if(!SwitchPointer(toy)) ChooseToy(0);
+            else ResumeToy();
 #endif
             ready = false;
             showcase.Enabled = !paused;
@@ -349,7 +354,7 @@ partial class DesktopCat : Form
                 Close();
                 return;
             }
-            if (!test && toy != 0 && !SwitchPointer(toy)) ChooseToy(0);
+            ResumeToy();
             if(!test && petOnLaunch) openRoom.PerformClick();
 #endif
         }
@@ -557,6 +562,7 @@ partial class DesktopCat : Form
         }
         if(roomTest)return;
         if(inRoom){await PetTick();return;}
+        CheckToyPointer();
 #endif
         if (!started)
         {

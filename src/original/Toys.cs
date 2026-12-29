@@ -74,6 +74,14 @@ partial class DesktopCat
 
     ToolStripMenuItem toyMenu, restMenu, tricksMenu;
     bool toyActive;
+    const int NormalCursor = 32512;
+    double nextPointerCheck;
+    int retryDelay;
+    PointerStamp? installedPointer;
+    [DllImport("user32.dll", EntryPoint="LoadCursorW")]
+    static extern IntPtr LoadSystemCursor(IntPtr instance, IntPtr resource);
+    [DllImport("gdi32.dll")]
+    static extern uint GetPixel(IntPtr context, int x, int y);
     readonly string toyFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PawCursor", "toys.txt");
     [StructLayout(LayoutKind.Sequential)]
     struct CursorBits { public int icon, x, y; public IntPtr mask, color; }
@@ -188,18 +196,86 @@ partial class DesktopCat
             } finally {DeleteObject(bits.color);DeleteObject(bits.mask);}
         }
     }
+    // Windows can replace the image inside the same shared OCR_NORMAL handle.
+    // Inspect the cursor bitmap, never the screen or the app-specific cursor
+    // currently under the mouse (I-beam, link, resize, etc.).
+    struct PointerStamp {
+        public int x,y;
+        public uint tip,edge;
+        public bool Same(PointerStamp other) {
+            return x==other.x && y==other.y && tip==other.tip && edge==other.edge;
+        }
+    }
+    static PointerStamp? ReadPointer(IntPtr handle) {
+        CursorBits bits;
+        if(handle==IntPtr.Zero || !GetIconInfo(handle,out bits))return null;
+        try {
+            var stamp=new PointerStamp { x=bits.x,y=bits.y };
+            if(bits.color==IntPtr.Zero) {
+                stamp.tip=stamp.edge=UInt32.MaxValue; // monochrome scheme
+                return stamp;
+            }
+            IntPtr context=CreateCompatibleDC(IntPtr.Zero);
+            if(context==IntPtr.Zero)return null;
+            try {
+                IntPtr before=SelectObject(context,bits.color);
+                if(before==IntPtr.Zero)return null;
+                try {
+                    stamp.tip=GetPixel(context,bits.x,bits.y);
+                    stamp.edge=GetPixel(context,Math.Max(0,bits.x-2),bits.y);
+                    if(stamp.tip==UInt32.MaxValue || stamp.edge==UInt32.MaxValue)return null;
+                    return stamp;
+                } finally { SelectObject(context,before); }
+            } finally { DeleteDC(context); }
+        } finally {
+            if(bits.color!=IntPtr.Zero)DeleteObject(bits.color);
+            if(bits.mask!=IntPtr.Zero)DeleteObject(bits.mask);
+        }
+    }
+    static PointerStamp? ReadNormalPointer() {
+        return ReadPointer(LoadSystemCursor(IntPtr.Zero,new IntPtr(NormalCursor)));
+    }
+    bool FollowingWithToy {
+        get { return started && !test && !paused && !inRoom && !shuttingDown &&
+                     !Disposing && !IsDisposed && toy!=0; }
+    }
+    static bool PointerChanged(PointerStamp? installed,PointerStamp? current) {
+        // An inaccessible desktop (e.g. while locking) is not a reset.
+        return current.HasValue && (!installed.HasValue || !installed.Value.Same(current.Value));
+    }
+    void CheckToyPointer() {
+        if(!FollowingWithToy || clock.Elapsed.TotalSeconds<nextPointerCheck)return;
+        nextPointerCheck=clock.Elapsed.TotalSeconds+1;
+        if(!toyActive || PointerChanged(installedPointer,ReadNormalPointer()))ResumeToy();
+    }
+    // A failed automatic restore must never become a user choice of "arrow".
+    void ResumeToy() {
+        if(!FollowingWithToy || SwitchPointer(toy))return;
+        retryDelay=Math.Min(8,Math.Max(1,retryDelay*2));
+        nextPointerCheck=clock.Elapsed.TotalSeconds+retryDelay;
+    }
     bool RestorePointer() {
         if(!toyActive)return true;
         if(!SystemParametersInfo(0x57,0,IntPtr.Zero,0))return false;
         toyActive=false;
+        installedPointer=null;
         return true;
     }
     bool SwitchPointer(int id) {
-        if(test || paused || !started)return true;
+        if(test || paused || !started || inRoom || shuttingDown)return true;
         if(id==0)return toyActive ? RestorePointer() : SystemParametersInfo(0x57,0,IntPtr.Zero,0);
-        IntPtr pointer=MakePointer(id,Math.Max(32,Math.Min(256,SystemInformation.CursorSize.Width)));
-        if(pointer==IntPtr.Zero || !SetSystemCursor(pointer,32512))return false;
+        IntPtr pointer;
+        try { pointer=MakePointer(id,Math.Max(32,Math.Min(256,SystemInformation.CursorSize.Width))); }
+        catch(ExternalException) { return false; }
+        if(pointer==IntPtr.Zero)return false;
+        var expected=ReadPointer(pointer);
+        if(!SetSystemCursor(pointer,NormalCursor))return false;
         toyActive=true;
+        // Use the system's actual size/format. Keep the source stamp as a
+        // fallback if the desktop becomes unavailable during installation.
+        installedPointer=ReadNormalPointer() ?? expected;
+        retryDelay=0;
+        nextPointerCheck=clock.Elapsed.TotalSeconds+1;
         return true;
     }
     void ChooseToy(int id) {
@@ -220,7 +296,17 @@ partial class DesktopCat
                     IntPtr h=MakePointer(k,width);
                     CursorBits bits;
                     if(h==IntPtr.Zero || !GetIconInfo(h,out bits))throw new InvalidDataException("Cursor creation failed");
+                    var stamp=ReadPointer(h);
                     DestroyCursor(h); DeleteObject(bits.color); DeleteObject(bits.mask);
+                    if(!stamp.HasValue || stamp.Value.x!=bits.x || stamp.Value.y!=bits.y)
+                        throw new InvalidDataException("Cannot identify toy cursor "+k);
+                    var reset=stamp.Value;
+                    reset.x=reset.y=0;
+                    var recolored=stamp.Value;
+                    recolored.tip^=0xff;
+                    if(PointerChanged(stamp,stamp) || PointerChanged(stamp,null) ||
+                       !PointerChanged(stamp,reset) || !PointerChanged(stamp,recolored))
+                        throw new InvalidDataException("Toy recovery mismatch "+k);
                     using(var icon=ToyImage(k,width)){
                         if(bits.icon!=0 || icon.GetPixel(bits.x,bits.y).A<210)throw new InvalidDataException("Invalid hotspot "+k);
                         if(k==1 && (bits.x!=width/2 || bits.y!=width/2 || icon.GetPixel(width*3/4,width*3/4).A>24))
